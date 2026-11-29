@@ -1,0 +1,58 @@
+&config
+  ! AIS production rerun 2026-11 (calibrated): CESM2 ssp370 2015-2100,
+  ! 8 km, all 8 vars, monthly, SMBMIP units.
+  ! Identical to output_08000m_rerun2026-11 EXCEPT the physics block, which
+  ! carries the locked AIS calibration
+  ! (bayesian_pdd/calibrated/PDD_parameters_calibrated_AIS.nml):
+  !   m = 0.80, r = 1.70, sigma = 5.18, rainlimit = 0.802, pmax = 0.3
+  ! time_ref_year is left at the default 1850 so the time axis stays
+  ! comparable with the existing archive.
+  outputmode = 0
+  outputvars = 0
+  fmode = 1
+
+  inpathname_pr  = "./Forcing_prod/CESM2/ssp370/pr_ratio"
+  inpathname_tas = "./Forcing_prod/CESM2/ssp370/tas_anom"
+  fileroot_pr    = "pr_ratio_Amon_CESM2_ssp370_r11i1p1f1"
+  fileroot_tas   = "tas_Amon_CESM2_ssp370_r11i1p1f1"
+
+  year0        = 2015
+  nt           = 86
+  fileroot_out = "AIS_NORCEPDD1_CESM2_SSP370_r11i1p1f1"
+
+  ! Grid: 8 km ISMIP6 AIS (epsg:3031, 761x761)
+  nx         = 761
+  ny         = 761
+  res        = 8000.0
+  res_suffix = "i08000m"
+
+  ! AIS reference climatology: MARv3.14 monthly ERA5 1980-2009
+  filename_prref   = "Forcing_prod/MARv3.14/pr_ref_MARv3.14-monthly-ERA5-1980-2009_08000m.nc"
+  filename_tasref  = "Forcing_prod/MARv3.14/tas_ref_MARv3.14-monthly-ERA5-1980-2009_08000m.nc"
+  filename_defmask = "Forcing_prod/constant/sftgif_BM3_08000m.nc"
+
+  outpathname = "./output_calib"
+
+  institution   = "NORCE Research"
+  contact_name  = "Heiko Goelzer"
+  contact_email = "heig@norceresearch.no"
+
+  ! PDD physics — LOCKED calibrated AIS set
+  ddfactorsnow = 0.00238      ! m yr-1 PDD-1  (m = 0.80 x default)
+  ddfactorice  = 0.00404      ! m yr-1 PDD-1  (r = 1.70 x ddfactorsnow)
+  sigma        = 5.18         ! degC  (GrIS MAP import; AIS-unidentified)
+  rainlimit    = 0.802        ! degC  (GrIS import; second-order on AIS)
+
+  ! Retention: max fraction of monthly snowfall retained (Janssens and
+  ! Huybrechts 2000).
+  pmax = 0.3
+
+  ! Seasonal cycle: 0 = actual monthly temperatures (correct Southern
+  ! Hemisphere phase).
+  seasonalcycle = 0
+
+  ! Output grid: ISMIP6 AIS (epsg:3031), origin -3040000 m, 761x761 at 8 km
+  x0 = -3040000.0
+  y0 = -3040000.0
+  grid_information = "ISMIP6 grid, epsg:3031"
+/
