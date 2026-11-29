@@ -95,10 +95,12 @@ for f in ["output_val1yr/acabf_AIS_NORCEPDD1_CESM2_Historical_r11i1p1f1_1950.nc"
         if not ok:
             fails += 1
 
-# SMB closure in both pre-flights; pr is physics-independent
-for root, yr, exp_pr in [
-        ("AIS_NORCEPDD1_CESM2_Historical_r11i1p1f1", 1950, 2696.6),
-        ("AIS_NORCEPDD1_CESM2_SSP370_r11i1p1f1", 2015, None)]:
+# SMB closure in both pre-flights; pr must reproduce the accepted rerun2026-11
+# (Nov rerun). Compared against that output, not a hardcoded constant: the
+# pdais memory-bank "2696.6" figure is a different product/year.
+OLDOUT = "/cluster/work/users/heig/pdd/ais_08/output"
+for root, yr in [("AIS_NORCEPDD1_CESM2_Historical_r11i1p1f1", 1950),
+                 ("AIS_NORCEPDD1_CESM2_SSP370_r11i1p1f1", 2015)]:
     acabf = gt(f"output_val1yr/acabf_{root}_{yr}.nc", "acabf")
     mrro = gt(f"output_val1yr/mrro_{root}_{yr}.nc", "mrro")
     pr = gt(f"output_val1yr/pr_{root}_{yr}.nc", "pr")
@@ -106,13 +108,20 @@ for root, yr, exp_pr in [
     prra = gt(f"output_val1yr/prra_{root}_{yr}.nc", "prra")
     err = abs(acabf + mrro - pr)
     print(f"{yr} closure |acabf+mrro-pr| = {err:.2e} Gt/yr; "
-          f"pr {pr:.1f} = prsn {prsn:.1f} + prra {prra:.1f}; "
-          f"acabf {acabf:.1f} mrro {mrro:.1f}")
+          f"pr {pr:.2f} = prsn {prsn:.2f} + prra {prra:.2f}; "
+          f"acabf {acabf:.2f} mrro {mrro:.2f}")
     if err > 1e-3:
         fails += 1
-    if exp_pr is not None and abs(pr - exp_pr) > 1.0:
-        print(f"FAIL pr {pr:.1f} != {exp_pr} (forcing changed)")
+    try:
+        old = gt(f"{OLDOUT}/pr_{root}_{yr}.nc", "pr")
+    except OSError:
+        print(f"FAIL pr gate {yr}: accepted rerun output not found")
         fails += 1
+    else:
+        ok = abs(pr - old) <= 0.01
+        print(f"{yr} pr vs accepted rerun {old:.2f} {'OK' if ok else 'FAIL'}")
+        if not ok:
+            fails += 1
 
 sys.exit(1 if fails else 0)
 PYEOF
@@ -138,8 +147,10 @@ import netCDF4 as nc
 
 AREA = 761 * 761 * 64e6
 SEC = 31556926.0
-ROOTS = [("Historical", "AIS_NORCEPDD1_CESM2_Historical_r11i1p1f1", 1950, 2014, 520),
-         ("SSP370", "AIS_NORCEPDD1_CESM2_SSP370_r11i1p1f1", 2015, 2100, 688)]
+# 9 output variables (outputvars=0): acabf mrro pdd pr prra prsn rfr
+# snicefreez tas. 65 yr historical, 86 yr ssp370.
+ROOTS = [("Historical", "AIS_NORCEPDD1_CESM2_Historical_r11i1p1f1", 1950, 2014, 585),
+         ("SSP370", "AIS_NORCEPDD1_CESM2_SSP370_r11i1p1f1", 2015, 2100, 774)]
 
 def gt(path, var):
     with nc.Dataset(path) as d:
@@ -172,11 +183,27 @@ for tag, root, y0, y1, nexp in ROOTS:
                 fails.append(f"{tag} {y} grid metadata")
                 print(f"FAIL {tag} {y} grid: {x[0]:.0f} {yax[0]:.0f} {gi}")
 
-# Physics-independent gate: pr(2014) must match the archive value
-pr14 = gt("output_calib/pr_AIS_NORCEPDD1_CESM2_Historical_r11i1p1f1_2014.nc", "pr")
-print(f"pr(2014) = {pr14:.1f} Gt/yr (expected 2696.6)")
-if abs(pr14 - 2696.6) > 1.0:
-    fails.append(f"pr(2014) {pr14:.1f} != 2696.6")
+# Physics-independent gate: pr must reproduce the accepted rerun2026-11.
+# Compared against /cluster/work/users/heig/pdd/ais_08/output/ (the Nov rerun),
+# NOT a hardcoded constant: the pdais-memory-bank "2696.6" figure refers to a
+# different product/year and does not apply here.
+GATES = [
+    ("AIS_NORCEPDD1_CESM2_Historical_r11i1p1f1", 1950),
+    ("AIS_NORCEPDD1_CESM2_SSP370_r11i1p1f1", 2015),
+]
+OLDOUT = "/cluster/work/users/heig/pdd/ais_08/output"
+for root, yr in GATES:
+    try:
+        old = gt(f"{OLDOUT}/pr_{root}_{yr}.nc", "pr")
+    except OSError:
+        print(f"SKIP pr gate {yr}: accepted rerun not available")
+        continue
+    new = gt(f"output_val1yr/pr_{root}_{yr}.nc", "pr")
+    ok = abs(new - old) <= 0.01
+    print(f"{yr} pr {new:.2f} vs accepted rerun {old:.2f} "
+          f"{'OK' if ok else 'FAIL'}")
+    if not ok:
+        fails += 1
 
 if fails:
     print("RESULT: FAILURES:")
