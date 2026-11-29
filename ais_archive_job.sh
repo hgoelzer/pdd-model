@@ -11,10 +11,12 @@
 # output_08000m/ is untouched.
 #   src: /cluster/work/users/heig/pdd/ais_08/output/  (1359 files, 9 vars)
 #   dst: /nird/datalake/NS8002K/heig/PDD-AIS/Output/ais_08/output_08000m_rerun2026-11/
-# Note: NS8002K is mounted on compute nodes (checked: the archive-compare
-# failure in 1807527 was the flat staging, not the mount; nird is reachable
-# from b5201). If the mount is missing on the node, the job fails fast at
-# the write test.
+# Note: NS8002K is NOT mounted on Betzy COMPUTE nodes — re-verified
+# 2026-11-29 (job 1838000, node b5201: DIR_NOT_VISIBLE; visible on login-2).
+# This job writes to the nird archive path, so it can only work when the
+# submit/environment has the mount; it is retained as the record of the
+# 2026-11 rerun archive, not as a reusable compute-node job.
+# Superseded for new archives by the login-node recipe ais_archive_calib.sh.
 # Usage: sbatch ais_archive_job.sh
 
 set -o errexit
