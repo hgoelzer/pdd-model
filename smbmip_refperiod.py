@@ -1,76 +1,51 @@
 #!/usr/bin/env python3
 """SMBMIP comparison: 1986-2014 component integrals, full / grounded / shelf.
 
-Produces the numbers that enter SMBMIP Fig 1 (integrated SMB) and Fig 11
-(component mass fluxes), using the CISM geometry masks for the grounded and
-floating split. Verified 2026-11-29: the geometry grid is identical to the
-PDD output grid (761x761, -3040000..3040000), the two masks do not overlap,
-and grounded+floating = 212044 cells = exactly the all-ice sftgif_BM3 mask.
-"""
-import glob
-import os
+Numbers that enter SMBMIP Fig 1 (integrated SMB) and Fig 11 (component mass
+fluxes). Reads the scalar cache written by smbmip_cache.py, so no per-year
+netCDF is opened here. The cache is built on the CISM geometry masks, verified
+2026-11-29: grid identical to the PDD output (761x761, -3040000..3040000), no
+mask overlap, grounded 188380 + shelf 23664 = 212044 = the sftgif_BM3 count.
 
+Cached mrro is TOTAL runoff for every product (the original submission's
+melt-only field has prra added at build time).
+"""
 import numpy as np
 import netCDF4 as nc
 
-CELL = 8000.0 ** 2
-S = 31556926.0
+from smbmip_fig_compare import PROD, cache_path
+
 Y0, Y1 = 1986, 2014
-WORK = "/cluster/work/users/heig/pdd/ais_08/"
-GEO = WORK + "constant/BMA3_CISM3_sm6_v4_08000m.nc"
-PROD = {"calibMAR2026-11": WORK + "output_calibmar",
-        "calib2026-11": WORK + "output_calib",
-        "rerun2026-11": WORK + "output"}
+REGIONS = ("full", "grounded", "shelf")
 VARS = ("acabf", "pr", "mrro", "prra", "prsn")
 
 
-def masks():
-    with nc.Dataset(GEO) as g:
-        gm = np.asarray(g.variables["grounded_mask"][:]).squeeze() > 0
-        fm = np.asarray(g.variables["floating_mask"][:]).squeeze() > 0
-    return gm, fm, gm | fm
+def window(label, var, region):
+    with nc.Dataset(cache_path(label)) as ds:
+        years = np.asarray(ds.variables["year"][:]).astype(int)
+        vals = np.asarray(ds.variables[var][:])[REGIONS.index(region)]
+    keep = (years >= Y0) & (years <= Y1)
+    return vals[keep]
 
 
-G, F, ALL = masks()
-REGIONS = {"full": ALL, "grounded": G, "shelf": F}
-
-
-def annual_masked(d, var, mask):
-    p = {}
-    for f in glob.glob(os.path.join(d, f"{var}_*.nc")):
-        try:
-            y = int(os.path.basename(f).rsplit("_", 1)[1].split(".")[0])
-        except ValueError:
-            continue
-        if Y0 <= y <= Y1:
-            p[y] = f
-    out = []
-    for _, f in sorted(p.items()):
-        with nc.Dataset(f) as ds:
-            a = np.asarray(ds.variables[var][:])
-        a = np.where(np.isfinite(a), a, 0.0)
-        a = a.mean(axis=0) if a.ndim == 3 else a
-        out.append(float(a[mask].sum()) * CELL * S / 1e12)
-    return np.array(out)
-
-
-print(f"mask cells: full {ALL.sum()}, grounded {G.sum()}, shelf {F.sum()}",
-      flush=True)
 res = {}
-for label, d in PROD.items():
-    res[label] = {r: {v: annual_masked(d, v, m) for v in VARS}
-                  for r, m in REGIONS.items()}
+for label in PROD:
+    res[label] = {r: {v: window(label, v, r) for v in VARS}
+                  for r in REGIONS}
     for r in REGIONS:
         for v in VARS:
             x = res[label][r][v]
-            print(f"{label:13s} {r:8s} {v:6s} mean {x.mean():8.1f} "
-                  f"sd {x.std():5.1f} n {x.size}", flush=True)
+            print(f"{label:15s} {r:8s} {v:6s} mean {np.nanmean(x):8.1f} "
+                  f"sd {np.nanstd(x):5.1f} n {np.isfinite(x).sum()}",
+                  flush=True)
 
 print("--- Fig 1 (integrated SMB) and Fig 11 (components) ---")
 for r in REGIONS:
     for label in PROD:
         x = res[label][r]
-        sbl = x["pr"].mean() - x["mrro"].mean() - x["acabf"].mean()
-        print(f"  {r:8s} {label:13s} SMB {x['acabf'].mean():8.1f} "
-              f"precip {x['pr'].mean():8.1f} runoff {x['mrro'].mean():8.1f} "
-              f"sbl {sbl:+7.1f}")
+        sbl = (np.nanmean(x["pr"]) - np.nanmean(x["mrro"])
+               - np.nanmean(x["acabf"]))
+        print(f"  {r:8s} {label:15s} SMB {np.nanmean(x['acabf']):8.1f} "
+              f"precip {np.nanmean(x['pr']):8.1f} "
+              f"runoff {np.nanmean(x['mrro']):8.1f} sbl {sbl:+7.1f}")
+

@@ -12,69 +12,66 @@ against the published figures:
   - y-axis limits taken from the manuscript figures
 """
 import argparse
-import glob
 import os
 
 import numpy as np
 import netCDF4 as nc
 
-CELL = 8000.0 ** 2
-S = 31556926.0
 BASE0, BASE1 = 1986, 2015
 BAR0, BAR1 = 2091, 2100
 SLE_GT_PER_MM = 361.8
-GEO = ("/cluster/work/users/heig/pdd/ais_08/constant/"
-       "BMA3_CISM3_sm6_v4_08000m.nc")
 WORK = "/cluster/work/users/heig/pdd/ais_08/"
-PROD = {"calibMAR2026-11": WORK + "output_calibmar",
-        "calib2026-11": WORK + "output_calib",
-        "rerun2026-11": WORK + "output"}
+CACHE = WORK + "series_cache/"
+# Scalar cache built once by smbmip_cache.py: per product, per variable,
+# dims (region, year), flux variables already integrated to Gt/yr. The
+# original submission's melt-only mrro has prra added at build time, so
+# every cached mrro is TOTAL runoff and the figures need no special case.
+PROD = ("calibMAR2026-11", "calib2026-11", "rerun2026-11", "submission")
 STYLE = {"calibMAR2026-11": ("#e67e22", "-."),
          "calib2026-11": ("#c0392b", "-"),
-         "rerun2026-11": ("#2c3e50", "--")}
+         "rerun2026-11": ("#2c3e50", "--"),
+         "submission": ("#7f8c8d", ":")}
+# Legend text: the submission is NOT like-for-like. Its namelist omits
+# seasonalcycle, so it ran on the code default 1 (seasonal climatology),
+# while every 2026 product sets seasonalcycle = 0 (actual monthly values).
+# Physics (ddfactorsnow 0.00297, ddfactorice 0.00791, sigma 4.5,
+# rainlimit 1.0) is otherwise identical, so the difference is configuration.
+LEGEND = {"calibMAR2026-11": "calibMAR2026-11 (scycle=0)",
+          "calib2026-11": "calib2026-11 (scycle=0)",
+          "rerun2026-11": "rerun2026-11 (scycle=0)",
+          "submission": "submission Apr-2026 (scycle=1, manuscript)"}
+NOTE = ("submission ran seasonalcycle = 1 (code default; namelist omits the "
+        "key);\n2026 products ran seasonalcycle = 0. Otherwise identical "
+        "physics, so the\noffset is configuration, not calibration. Its mrro "
+        "is melt-only + prra\nreconstructed to total runoff.")
+REGION_OF = {"grounded": 1, "shelf": 2}
 
-# variable, label, ylim for (grounded, shelf) -- from the manuscript
+# variable, label -- manuscript axis limits
 FIGS = {
-    "fig14": ("acabf", r"$\Delta$ SMB (Gt yr$^{-1}$)",
-              {1986: 2000}, None),
-    "fig16": ("pr", r"$\Delta$ Precip (Gt yr$^{-1}$)",
-              None, None),
-    "fig17": ("mrro", r"$\Delta$ Runoff (Gt yr$^{-1}$)",
-              None, None),
+    "fig14": ("acabf", r"$\Delta$ SMB (Gt yr$^{-1}$)"),
+    "fig16": ("pr", r"$\Delta$ Precip (Gt yr$^{-1}$)"),
+    "fig17": ("mrro", r"$\Delta$ Runoff (Gt yr$^{-1}$)"),
 }
 YLIMS = {"fig14": ((-200, 1000), (-400, 100)),
          "fig16": ((-200, 1000), (-50, 200)),
          "fig17": ((-50, 400), (0, 600))}
 
 
-
-def masks():
-    with nc.Dataset(GEO) as g:
-        gm = np.asarray(g.variables["grounded_mask"][:]).squeeze() > 0
-        fm = np.asarray(g.variables["floating_mask"][:]).squeeze() > 0
-    return gm, fm
+def cache_path(label):
+    return os.path.join(CACHE, f"{label}_integrated_08000m.nc")
 
 
-def series(d, var, mask):
-    """{year: integrated flux (Gt/yr), or area-mean value for tas}."""
-    p = {}
-    for f in glob.glob(os.path.join(d, f"{var}_*.nc")):
-        try:
-            y = int(os.path.basename(f).rsplit("_", 1)[1].split(".")[0])
-        except ValueError:
-            continue
-        p[y] = f
-    out = {}
-    for y, f in sorted(p.items()):
-        with nc.Dataset(f) as ds:
-            a = np.asarray(ds.variables[var][:])
-        a = np.where(np.isfinite(a), a, 0.0)
-        a = a.mean(axis=0) if a.ndim == 3 else a
-        if var == "tas":
-            out[y] = float(a[mask].mean())
-        else:
-            out[y] = float(a[mask].sum()) * CELL * S / 1e12
-    return out
+def series(label, var, region):
+    """{year: scalar} from the cache; flux integrated, tas area-mean."""
+    p = cache_path(label)
+    if not os.path.exists(p):
+        raise SystemExit(f"missing cache {p} -- run smbmip_cache.py")
+    i = REGION_OF[region]
+    with nc.Dataset(p) as ds:
+        years = np.asarray(ds.variables["year"][:]).astype(int)
+        vals = np.asarray(ds.variables[var][:])[i]
+    return {int(y): float(v) for y, v in zip(years, vals)}
+
 
 
 def movmean(vals, win=10):
@@ -99,25 +96,36 @@ def bar(s, var):
     return end.mean(), end.std()
 
 
-def plot_anom(var, ylabel, ylims, out, plt):
+def plot_anom(var, ylabel, ylims, out, plt, auto=False):
     fig, axes = plt.subplots(2, 1, figsize=(11, 7.5), sharex=True)
     titles = ("(a) Grounded ice", "(b) Ice shelves")
-    for ax, mask, title, ylim in zip(axes, MASKS, titles, ylims):
+    regions = ("grounded", "shelf")
+    for ax, region, title, ylim in zip(axes, regions, titles, ylims):
         rows = []
         yend = None
-        for label, d in PROD.items():
-            s = series(d, var, mask)
+        traced = []
+        for label in PROD:
+            s = series(label, var, region)
             ys, a, base = anomaly(s, var)
             yend = ys[-1]
+            traced.append(a)
             c, ls = STYLE[label]
-            ax.plot(ys, a, color=c, ls=ls, lw=1.4, label=label)
+            ax.plot(ys, a, color=c, ls=ls, lw=1.4, label=LEGEND[label])
             m, sd = bar(s, var)
             rows.append((label, m, sd, c))
         ax.set_title(title, loc="left", fontsize=10)
         ax.set_ylabel(ylabel)
         ax.axhline(0, color="0.6", lw=0.8)
         ax.grid(alpha=0.2)
-        if ylim:
+        if auto:
+            lo = min(float(np.nanmin(a)) for a in traced)
+            hi = max(float(np.nanmax(a)) for a in traced)
+            bar_lo = min(0.0, min(m - sd for _, m, sd, _ in rows))
+            bar_hi = max(0.0, max(m + sd for _, m, sd, _ in rows))
+            lo, hi = min(lo, bar_lo), max(hi, bar_hi)
+            pad = 0.05 * (hi - lo)
+            ax.set_ylim(lo - pad, hi + pad)
+        elif ylim:
             ax.set_ylim(*ylim)
         ax.set_xlim(1985, yend + 2)
         # right-hand bars on their own inset axis, as in the manuscript
@@ -136,13 +144,15 @@ def plot_anom(var, ylabel, ylims, out, plt):
         axb.tick_params(labelsize=8)
         axb.set_title("2091-2100", fontsize=7)
         # flag any value outside the manuscript axis
-        off = [f"{lb} {m:+.0f}" for lb, m, _, _ in rows if m < lo or m > hi]
+        off = ([] if auto else
+               [f"{lb} {m:+.0f}" for lb, m, _, _ in rows if m < lo or m > hi])
         if off:
             ax.text(0.02, 0.04, "offscale: " + ", ".join(off),
                     transform=ax.transAxes, fontsize=7, color="0.35")
     axes[0].legend(loc="upper left", frameon=False, fontsize=9)
     axes[-1].set_xlabel("Year")
     fig.suptitle(f"NORCEPDD, manuscript conventions ({var})", fontsize=11)
+    fig.text(0.01, -0.01, NOTE, fontsize=7, color="0.30", va="top")
     fig.tight_layout()
     fig.savefig(out, dpi=140, bbox_inches="tight")
     print(f"wrote {out}", flush=True)
@@ -151,15 +161,16 @@ def plot_anom(var, ylabel, ylims, out, plt):
 def plot_cumulative(out, plt):
     fig, axes = plt.subplots(2, 1, figsize=(10, 7), sharex=True)
     titles = ("(a) Grounded ice", "(b) Ice shelves")
-    for ax, mask, title in zip(axes, MASKS, titles):
-        for label, d in PROD.items():
-            s = series(d, "acabf", mask)
+    regions = ("grounded", "shelf")
+    for ax, region, title in zip(axes, regions, titles):
+        for label in PROD:
+            s = series(label, "acabf", region)
             ys = np.array(sorted(s))
             v = np.array([s[y] for y in ys])
             i0 = int(np.searchsorted(ys, BASE1))
             cum = np.cumsum(v[i0:] - np.mean(v[(ys >= BASE0) & (ys <= BASE1)]))
             c, ls = STYLE[label]
-            ax.plot(ys[i0:], cum, color=c, ls=ls, lw=1.5, label=label)
+            ax.plot(ys[i0:], cum, color=c, ls=ls, lw=1.5, label=LEGEND[label])
         ax.set_title(title, loc="left", fontsize=10)
         ax.set_ylabel("Cumulative $\\Delta$ SMB (Gt)")
         ax.axhline(0, color="0.6", lw=0.8)
@@ -172,6 +183,7 @@ def plot_cumulative(out, plt):
     axes[-1].set_xlabel("Year")
     fig.suptitle("NORCEPDD cumulative SMB anomaly, 1986-2015 baseline, "
                  "SLE right axis", fontsize=11)
+    fig.text(0.01, -0.01, NOTE, fontsize=7, color="0.30", va="top")
     fig.tight_layout()
     fig.savefig(out, dpi=140)
     print(f"wrote {out}", flush=True)
@@ -180,16 +192,19 @@ def plot_cumulative(out, plt):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default="fig_compare")
+    ap.add_argument("--auto-ylim", action="store_true",
+                    help="expand axes to fit the data instead of using the "
+                         "manuscript limits (axes then not comparable to the "
+                         "published panels)")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
-    global MASKS
-    MASKS = masks()
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    for tag, (var, ylabel, _, _) in FIGS.items():
-        plot_anom(var, ylabel, YLIMS[tag], os.path.join(a.out, f"{tag}.png"), plt)
+    for tag, (var, ylabel) in FIGS.items():
+        plot_anom(var, ylabel, YLIMS[tag], os.path.join(a.out, f"{tag}.png"),
+                  plt, auto=a.auto_ylim)
     plot_cumulative(os.path.join(a.out, "fig15.png"), plt)
 
 
