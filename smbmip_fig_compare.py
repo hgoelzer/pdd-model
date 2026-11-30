@@ -55,7 +55,12 @@ NOTE = ("Five curves. The 2026 products ran seasonalcycle = 0; the Apr-2026 "
         "submission ran\nseasonalcycle = 1 (code default, namelist omits the "
         "key). Its manuscript form plots\nmelt-only runoff. Physics is "
         "otherwise identical, so offsets are configuration and runoff\n"
-        "definition, not calibration.")
+        "definition, not calibration. All curves integrate on the native "
+        "8 km grounded/shelf\nmask; the published NORCEPDD1 curve used the "
+        "SMBMIP 2 km common grid and mask,\nwhich clips the melt-dense "
+        "coastal fringe (~20 % of runoff, much less of SMB),\nso the "
+        "manuscript reads about 90 Gt yr-1 lower. Mask-independent: every "
+        "curve\nshifts together.")
 REGION_OF = {"grounded": 1, "shelf": 2}
 
 # variable, label -- manuscript axis limits
