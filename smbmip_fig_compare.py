@@ -60,7 +60,8 @@ NOTE = ("Five curves. The 2026 products ran seasonalcycle = 0; the Apr-2026 "
         "SMBMIP 2 km common grid and mask,\nwhich clips the melt-dense "
         "coastal fringe (~20 % of runoff, much less of SMB),\nso the "
         "manuscript reads about 90 Gt yr-1 lower. Mask-independent: every "
-        "curve\nshifts together.")
+        "curve\nshifts together. Fig 17 grounded panel uses 0-1100 Gt yr-1 "
+        "so all five curves\nfit; the manuscript axis stops at 400.")
 REGION_OF = {"grounded": 1, "shelf": 2}
 
 # variable, label -- manuscript axis limits
@@ -71,7 +72,10 @@ FIGS = {
 }
 YLIMS = {"fig14": ((-200, 1000), (-400, 100)),
          "fig16": ((-200, 1000), (-50, 200)),
-         "fig17": ((-50, 400), (0, 600))}
+         # fig17 grounded: widened from the manuscript's 400 top so every
+         # curve fits -- rerun peaks at ~985 (10-yr mean) and its 2091-2100
+         # bar at ~1115 with sigma. Shelf keeps the manuscript limits.
+         "fig17": ((-50, 1100), (0, 600))}
 
 
 def cache_path(label):
@@ -170,7 +174,7 @@ def plot_anom(var, ylabel, ylims, out, plt, auto=False):
         axb.set_ylabel(f"2091-2100 mean $\\pm$ 1$\\sigma$", fontsize=8)
         axb.tick_params(labelsize=8)
         axb.set_title("2091-2100", fontsize=7)
-        # flag any value outside the manuscript axis
+        # flag any bar outside the displayed axis
         off = ([] if auto else
                [f"{lb} {m:+.0f}" for lb, m, _, _ in rows if m < lo or m > hi])
         if off:
