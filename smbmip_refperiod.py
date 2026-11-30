@@ -16,10 +16,11 @@ import netCDF4 as nc
 CELL = 8000.0 ** 2
 S = 31556926.0
 Y0, Y1 = 1986, 2014
-GEO = ("/cluster/work/users/heig/pdd/ais_08/constant/"
-       "BMA3_CISM3_sm6_v4_08000m.nc")
-PROD = {"calib2026-11": "/cluster/work/users/heig/pdd/ais_08/output_calib",
-        "rerun2026-11": "/cluster/work/users/heig/pdd/ais_08/output"}
+WORK = "/cluster/work/users/heig/pdd/ais_08/"
+GEO = WORK + "constant/BMA3_CISM3_sm6_v4_08000m.nc"
+PROD = {"calibMAR2026-11": WORK + "output_calibmar",
+        "calib2026-11": WORK + "output_calib",
+        "rerun2026-11": WORK + "output"}
 VARS = ("acabf", "pr", "mrro", "prra", "prsn")
 
 
