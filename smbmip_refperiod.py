@@ -13,7 +13,7 @@ melt-only field has prra added at build time).
 import numpy as np
 import netCDF4 as nc
 
-from smbmip_fig_compare import PROD, cache_path
+from smbmip_fig_compare import PROD, SOURCE, cache_path
 
 Y0, Y1 = 1986, 2014
 REGIONS = ("full", "grounded", "shelf")
@@ -21,9 +21,14 @@ VARS = ("acabf", "pr", "mrro", "prra", "prsn")
 
 
 def window(label, var, region):
-    with nc.Dataset(cache_path(label)) as ds:
+    """Series key -> windowed array, honouring the mrro mode."""
+    src, mode = SOURCE[label]
+    with nc.Dataset(cache_path(src)) as ds:
         years = np.asarray(ds.variables["year"][:]).astype(int)
         vals = np.asarray(ds.variables[var][:])[REGIONS.index(region)]
+        if var == "mrro" and mode == "melt":
+            vals = vals - np.asarray(ds.variables["prra"][:])[
+                REGIONS.index(region)]
     keep = (years >= Y0) & (years <= Y1)
     return vals[keep]
 

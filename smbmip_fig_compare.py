@@ -26,24 +26,36 @@ CACHE = WORK + "series_cache/"
 # dims (region, year), flux variables already integrated to Gt/yr. The
 # original submission's melt-only mrro has prra added at build time, so
 # every cached mrro is TOTAL runoff and the figures need no special case.
-PROD = ("calibMAR2026-11", "calib2026-11", "rerun2026-11", "submission")
+REDO = "submission_msc2"
+PROD = ("calibMAR2026-11", "calib2026-11", "rerun2026-11",
+        "submission", REDO)
 STYLE = {"calibMAR2026-11": ("#e67e22", "-."),
          "calib2026-11": ("#c0392b", "-"),
          "rerun2026-11": ("#2c3e50", "--"),
-         "submission": ("#7f8c8d", ":")}
-# Legend text: the submission is NOT like-for-like. Its namelist omits
-# seasonalcycle, so it ran on the code default 1 (seasonal climatology),
-# while every 2026 product sets seasonalcycle = 0 (actual monthly values).
-# Physics (ddfactorsnow 0.00297, ddfactorice 0.00791, sigma 4.5,
-# rainlimit 1.0) is otherwise identical, so the difference is configuration.
-LEGEND = {"calibMAR2026-11": "calibMAR2026-11 (scycle=0)",
-          "calib2026-11": "calib2026-11 (scycle=0)",
-          "rerun2026-11": "rerun2026-11 (scycle=0)",
-          "submission": "submission Apr-2026 (scycle=1, manuscript)"}
-NOTE = ("submission ran seasonalcycle = 1 (code default; namelist omits the "
-        "key);\n2026 products ran seasonalcycle = 0. Otherwise identical "
-        "physics, so the\noffset is configuration, not calibration. Its mrro "
-        "is melt-only + prra\nreconstructed to total runoff.")
+         "submission": ("#7f8c8d", ":"),
+         REDO: ("#8e44ad", (0, (1, 1)))}
+# Legend text. The submission ran seasonalcycle = 1 (the code default; its
+# namelist omits the key) while every 2026 product sets seasonalcycle = 0.
+# Physics is otherwise identical (0.00297 / 0.00791 / sigma 4.5 / rainlimit
+# 1.0). "submission_msc2" is the same run read the manuscript's way: melt-only
+# mrro (rain removed), so its Fig 17 statistic is like-for-like with the paper.
+LEGEND = {"calibMAR2026-11": "calibMAR2026-11 (scycle=0, runoff=total)",
+          "calib2026-11": "calib2026-11 (scycle=0, runoff=total)",
+          "rerun2026-11": "rerun2026-11 (scycle=0, runoff=total)",
+          "submission": "submission Apr-2026 (scycle=1, runoff=total)",
+          REDO: "submission Apr-2026 manuscript form "
+                "(scycle=1, runoff=melt only)"}
+# Which cached product each series reads, and how mrro is formed.
+SOURCE = {"calibMAR2026-11": ("calibMAR2026-11", "total"),
+          "calib2026-11": ("calib2026-11", "total"),
+          "rerun2026-11": ("rerun2026-11", "total"),
+          "submission": ("submission", "total"),
+          REDO: ("submission", "melt")}
+NOTE = ("Five curves. The 2026 products ran seasonalcycle = 0; the Apr-2026 "
+        "submission ran\nseasonalcycle = 1 (code default, namelist omits the "
+        "key). Its manuscript form plots\nmelt-only runoff. Physics is "
+        "otherwise identical, so offsets are configuration and runoff\n"
+        "definition, not calibration.")
 REGION_OF = {"grounded": 1, "shelf": 2}
 
 # variable, label -- manuscript axis limits
@@ -61,8 +73,14 @@ def cache_path(label):
     return os.path.join(CACHE, f"{label}_integrated_08000m.nc")
 
 
-def series(label, var, region):
-    """{year: scalar} from the cache; flux integrated, tas area-mean."""
+def series(key, var, region):
+    """{year: scalar} for a series key; flux integrated, tas area-mean.
+
+    key is a figure series (see SOURCE); it resolves to a cached product plus
+    a runoff mode. For mrro, mode "melt" subtracts prra, giving the melt-only
+    field that the manuscript figure plots.
+    """
+    label, mode = SOURCE[key]
     p = cache_path(label)
     if not os.path.exists(p):
         raise SystemExit(f"missing cache {p} -- run smbmip_cache.py")
@@ -70,6 +88,8 @@ def series(label, var, region):
     with nc.Dataset(p) as ds:
         years = np.asarray(ds.variables["year"][:]).astype(int)
         vals = np.asarray(ds.variables[var][:])[i]
+        if var == "mrro" and mode == "melt":
+            vals = vals - np.asarray(ds.variables["prra"][:])[i]
     return {int(y): float(v) for y, v in zip(years, vals)}
 
 
@@ -105,6 +125,8 @@ def plot_anom(var, ylabel, ylims, out, plt, auto=False):
         yend = None
         traced = []
         for label in PROD:
+            if label == REDO and var != "mrro":
+                continue   # identical to "submission" for SMB and precip
             s = series(label, var, region)
             ys, a, base = anomaly(s, var)
             yend = ys[-1]
@@ -149,7 +171,7 @@ def plot_anom(var, ylabel, ylims, out, plt, auto=False):
         if off:
             ax.text(0.02, 0.04, "offscale: " + ", ".join(off),
                     transform=ax.transAxes, fontsize=7, color="0.35")
-    axes[0].legend(loc="upper left", frameon=False, fontsize=9)
+    axes[0].legend(loc="upper left", frameon=False, fontsize=8)
     axes[-1].set_xlabel("Year")
     fig.suptitle(f"NORCEPDD, manuscript conventions ({var})", fontsize=11)
     fig.text(0.01, -0.01, NOTE, fontsize=7, color="0.30", va="top")
@@ -164,6 +186,8 @@ def plot_cumulative(out, plt):
     regions = ("grounded", "shelf")
     for ax, region, title in zip(axes, regions, titles):
         for label in PROD:
+            if label == REDO:
+                continue   # differs from "submission" only in runoff
             s = series(label, "acabf", region)
             ys = np.array(sorted(s))
             v = np.array([s[y] for y in ys])
@@ -179,7 +203,7 @@ def plot_cumulative(out, plt):
         lim = ax.get_ylim()
         ax2.set_ylim(lim[0] / SLE_GT_PER_MM, lim[1] / SLE_GT_PER_MM)
         ax2.set_ylabel("Cumulative SLE (mm)")
-    axes[0].legend(loc="upper left", frameon=False, fontsize=9)
+    axes[0].legend(loc="upper left", frameon=False, fontsize=8)
     axes[-1].set_xlabel("Year")
     fig.suptitle("NORCEPDD cumulative SMB anomaly, 1986-2015 baseline, "
                  "SLE right axis", fontsize=11)
