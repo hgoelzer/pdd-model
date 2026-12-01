@@ -1,0 +1,48 @@
+&config
+  ! Preflight for the calibMAR (MAR-only central) AIS production rerun: 1-yr (2015) of the
+  ! ssp370 config. Gates: grid metadata, SMB closure, plausibility.
+  ! No fixed totals are asserted — these differ from the default-physics run.
+  outputmode = 0
+  outputvars = 0
+  fmode = 1
+
+  inpathname_pr  = "./Forcing_prod/CESM2/ssp370/pr_ratio"
+  inpathname_tas = "./Forcing_prod/CESM2/ssp370/tas_anom"
+  fileroot_pr    = "pr_ratio_Amon_CESM2_ssp370_r11i1p1f1"
+  fileroot_tas   = "tas_Amon_CESM2_ssp370_r11i1p1f1"
+
+  year0        = 2015
+  nt           = 1
+  fileroot_out = "AIS_NORCEPDD1_CESM2_SSP370_r11i1p1f1"
+
+  ! Grid: 8 km ISMIP6 AIS (epsg:3031, 761x761)
+  nx         = 761
+  ny         = 761
+  res        = 8000.0
+  res_suffix = "i08000m"
+
+  ! AIS reference climatology: MARv3.14 monthly ERA5 1980-2009
+  filename_prref   = "Forcing_prod/MARv3.14/pr_ref_MARv3.14-monthly-ERA5-1980-2009_08000m.nc"
+  filename_tasref  = "Forcing_prod/MARv3.14/tas_ref_MARv3.14-monthly-ERA5-1980-2009_08000m.nc"
+  filename_defmask = "Forcing_prod/constant/sftgif_BM3_08000m.nc"
+
+  outpathname = "./output_val1yr"
+
+  institution   = "NORCE Research"
+  contact_name  = "Heiko Goelzer"
+  contact_email = "heig@norceresearch.no"
+
+  ! PDD physics — MAR-only calibrated set (calibMAR)
+  ddfactorsnow = 0.00212
+  ddfactorice  = 0.00332
+  sigma        = 5.18
+  rainlimit    = 0.802
+
+  pmax = 0.3
+  seasonalcycle = 0
+
+  ! Output grid: ISMIP6 AIS (epsg:3031), origin -3040000 m, 761x761 at 8 km
+  x0 = -3040000.0
+  y0 = -3040000.0
+  grid_information = "ISMIP6 grid, epsg:3031"
+/

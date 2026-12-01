@@ -1,0 +1,58 @@
+&config
+  ! AIS sigma end member HIGH (sigma=6.0): CESM2 historical 1950-2014,
+  ! 8 km, all 8 vars, monthly, SMBMIP units.
+  ! Byte-identical to params_CESM2_historical_anom_ais_08km_calibmar.nml
+  ! EXCEPT sigma. DDFs stay at the calibMAR central (m = 0.71, r = 1.56) so
+  ! the difference from calibMAR is attributable to sigma alone: the
+  ! production-box upper bound (GrIS import 5.18 + ~0.8 degC).
+  ! time_ref_year is left at the default 1850 so the time axis stays
+  ! comparable with the existing archive.
+  outputmode = 0
+  outputvars = 0
+  fmode = 1
+
+  inpathname_pr  = "./Forcing_prod/CESM2/historical/pr_ratio"
+  inpathname_tas = "./Forcing_prod/CESM2/historical/tas_anom"
+  fileroot_pr    = "pr_ratio_Amon_CESM2_historical_r11i1p1f1"
+  fileroot_tas   = "tas_Amon_CESM2_historical_r11i1p1f1"
+
+  year0        = 1950
+  nt           = 65
+  fileroot_out = "AIS_NORCEPDD1_CESM2_Historical_r11i1p1f1"
+
+  ! Grid: 8 km ISMIP6 AIS (epsg:3031, 761x761)
+  nx         = 761
+  ny         = 761
+  res        = 8000.0
+  res_suffix = "i08000m"
+
+  ! AIS reference climatology: MARv3.14 monthly ERA5 1980-2009
+  filename_prref   = "Forcing_prod/MARv3.14/pr_ref_MARv3.14-monthly-ERA5-1980-2009_08000m.nc"
+  filename_tasref  = "Forcing_prod/MARv3.14/tas_ref_MARv3.14-monthly-ERA5-1980-2009_08000m.nc"
+  filename_defmask = "Forcing_prod/constant/sftgif_BM3_08000m.nc"
+
+  outpathname = "./output_calibmar_s60"
+
+  institution   = "NORCE Research"
+  contact_name  = "Heiko Goelzer"
+  contact_email = "heig@norceresearch.no"
+
+  ! PDD physics — calibMAR DDFs, sigma end member HIGH
+  ddfactorsnow = 0.00212      ! m yr-1 PDD-1  (m = 0.71 x default)
+  ddfactorice  = 0.00332      ! m yr-1 PDD-1  (r = 1.56 x ddfactorsnow)
+  sigma        = 6.0          ! degC  (production-box high; import + ~0.8)
+  rainlimit    = 0.802        ! degC  (GrIS import; second-order on AIS)
+
+  ! Retention: max fraction of monthly snowfall retained (Janssens and
+  ! Huybrechts 2000).
+  pmax = 0.3
+
+  ! Seasonal cycle: 0 = actual monthly temperatures (correct Southern
+  ! Hemisphere phase).
+  seasonalcycle = 0
+
+  ! Output grid: ISMIP6 AIS (epsg:3031), origin -3040000 m, 761x761 at 8 km
+  x0 = -3040000.0
+  y0 = -3040000.0
+  grid_information = "ISMIP6 grid, epsg:3031"
+/
